@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 fun formatCurrency(amount: Double): String {
-    return NumberFormat.getCurrencyInstance(Locale.getDefault()).format(amount)
+    return NumberFormat.getCurrencyInstance(Locale("en", "PH")).format(amount)
 }
 
 fun formatPercent(value: Double): String {
