@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Money Tracker</string>
+    <string name="shortcut_quick_add_short">Add Expense</string>
+    <string name="shortcut_quick_add_long">Quick Add Expense</string>
+</resources>
