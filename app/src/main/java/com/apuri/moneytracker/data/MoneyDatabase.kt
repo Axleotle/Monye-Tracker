@@ -21,9 +21,10 @@ class Converters {
         CategoryBudgetEntity::class,
         RecurringExpenseEntity::class,
         MonthlyIncomeConfigEntity::class,
-        OtherExpenseEntity::class
+        OtherExpenseEntity::class,
+        SalaryHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

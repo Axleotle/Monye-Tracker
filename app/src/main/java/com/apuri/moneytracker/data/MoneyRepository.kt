@@ -11,6 +11,7 @@ class MoneyRepository(private val dao: MoneyDao) {
     val recurringExpenses: Flow<List<RecurringExpenseEntity>> = dao.observeRecurringExpenses()
     val incomeConfig: Flow<MonthlyIncomeConfigEntity?> = dao.observeIncomeConfig()
     val otherExpenses: Flow<List<OtherExpenseEntity>> = dao.observeOtherExpenses()
+    val salaryHistory: Flow<List<SalaryHistoryEntity>> = dao.observeSalaryHistory()
 
     suspend fun addTransaction(transaction: TransactionEntity) {
         dao.insertTransaction(transaction)
@@ -50,6 +51,20 @@ class MoneyRepository(private val dao: MoneyDao) {
 
     suspend fun deleteOtherExpense(item: OtherExpenseEntity) {
         dao.deleteOtherExpense(item)
+    }
+
+    suspend fun addSalaryChange(effectiveYearMonth: String, amount: Double, label: String) {
+        dao.insertSalaryHistory(
+            SalaryHistoryEntity(
+                effectiveYearMonth = effectiveYearMonth,
+                amount = amount,
+                label = label
+            )
+        )
+    }
+
+    suspend fun deleteSalaryChange(item: SalaryHistoryEntity) {
+        dao.deleteSalaryHistory(item)
     }
 
     suspend fun applyDueRecurringExpenses(now: LocalDate = LocalDate.now()) {

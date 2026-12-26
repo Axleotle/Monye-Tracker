@@ -1,5 +1,8 @@
 package com.apuri.moneytracker.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apuri.moneytracker.data.RecurringExpenseEntity
+import com.apuri.moneytracker.data.SalaryHistoryEntity
 import com.apuri.moneytracker.ui.MoneyUiState
 import com.apuri.moneytracker.ui.MoneyViewModel
 import com.apuri.moneytracker.ui.formatCurrency
@@ -49,6 +53,9 @@ import com.apuri.moneytracker.ui.formatCurrency
 fun BudgetsScreen(
     state: MoneyUiState,
     onSetFixedIncome: (Double, String) -> Unit,
+    onAddSalaryChange: (String, Double, String) -> Unit,
+    onDeleteSalaryChange: (SalaryHistoryEntity) -> Unit,
+    onImportSpreadsheet: (Uri) -> Unit,
     onSetBudget: (String, Double) -> Unit,
     onDeleteBudget: (String, Double) -> Unit,
     onAddRecurring: (String, Double, String, Int) -> Unit,
@@ -56,8 +63,15 @@ fun BudgetsScreen(
     modifier: Modifier = Modifier
 ) {
     var showIncomeDialog by remember { mutableStateOf(false) }
+    var showSalaryChangeDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportSpreadsheet(uri)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -66,11 +80,64 @@ fun BudgetsScreen(
     ) {
         item {
             Text(
-                text = "Fixed Monthly Income",
+                text = "Import Spreadsheet",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Import your daily expenses, earnings, and Other Expenses checklist from an .xlsx or .csv file.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            filePicker.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Import .xlsx / .csv")
+                    }
+                    if (state.importStatus != null) {
+                        Text(
+                            text = state.importStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Salary / Allowance History",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(onClick = { showSalaryChangeDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Add salary change")
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
@@ -83,8 +150,8 @@ fun BudgetsScreen(
                 ) {
                     Column {
                         Text(
-                            text = state.fixedIncomeLabel,
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = "Current (${state.selectedMonth}): ${state.fixedIncomeLabel}",
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -96,7 +163,41 @@ fun BudgetsScreen(
                         )
                     }
                     OutlinedButton(onClick = { showIncomeDialog = true }) {
-                        Text("Edit")
+                        Text("Default")
+                    }
+                }
+            }
+        }
+
+        if (state.salaryHistory.isNotEmpty()) {
+            items(state.salaryHistory, key = { it.id }) { item ->
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "${item.label} (from ${item.effectiveYearMonth})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = formatCurrency(item.amount),
+                                style = MaterialTheme.typography.bodySmall.merge(
+                                    TextStyle(fontFeatureSettings = "tnum")
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onDeleteSalaryChange(item) }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete salary change")
+                        }
                     }
                 }
             }
@@ -231,6 +332,17 @@ fun BudgetsScreen(
         }
     }
 
+    if (showSalaryChangeDialog) {
+        SalaryChangeDialog(
+            defaultYearMonth = state.selectedMonth.toString(),
+            onDismiss = { showSalaryChangeDialog = false },
+            onSave = { ym, amt, lbl ->
+                onAddSalaryChange(ym, amt, lbl)
+                showSalaryChangeDialog = false
+            }
+        )
+    }
+
     if (showIncomeDialog) {
         FixedIncomeDialog(
             currentAmount = state.fixedIncome,
@@ -262,6 +374,56 @@ fun BudgetsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SalaryChangeDialog(
+    defaultYearMonth: String,
+    onDismiss: () -> Unit,
+    onSave: (String, Double, String) -> Unit
+) {
+    var yearMonth by remember { mutableStateOf(defaultYearMonth) }
+    var labelText by remember { mutableStateOf("Promotion / New Job") }
+    var amountText by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Salary / Allowance Change") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = yearMonth,
+                    onValueChange = { yearMonth = it },
+                    label = { Text("Effective Month (YYYY-MM)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = labelText,
+                    onValueChange = { labelText = it },
+                    label = { Text("Reason / Label") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("New Monthly Amount") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val amt = amountText.toDoubleOrNull() ?: return@Button
+                if (yearMonth.matches(Regex("\\d{4}-\\d{2}")) && amt >= 0) {
+                    onSave(yearMonth, amt, labelText.ifBlank { "Salary / Allowance" })
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

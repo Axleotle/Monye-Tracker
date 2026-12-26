@@ -60,4 +60,13 @@ interface MoneyDao {
 
     @Delete
     suspend fun deleteOtherExpense(item: OtherExpenseEntity)
+
+    @Query("SELECT * FROM salary_history ORDER BY effectiveYearMonth DESC")
+    fun observeSalaryHistory(): Flow<List<SalaryHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSalaryHistory(item: SalaryHistoryEntity): Long
+
+    @Delete
+    suspend fun deleteSalaryHistory(item: SalaryHistoryEntity)
 }

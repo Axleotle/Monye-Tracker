@@ -66,6 +66,7 @@ private fun MoneyTrackerRoot(
 ) {
     val viewModel: MoneyViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var currentTab by remember { mutableStateOf(NavTab.DASHBOARD) }
     var showAddSheet by remember { mutableStateOf(initialQuickAdd) }
 
@@ -123,6 +124,11 @@ private fun MoneyTrackerRoot(
             NavTab.BUDGETS -> BudgetsScreen(
                 state = state,
                 onSetFixedIncome = viewModel::setFixedIncome,
+                onAddSalaryChange = viewModel::addSalaryChange,
+                onDeleteSalaryChange = viewModel::deleteSalaryChange,
+                onImportSpreadsheet = { uri ->
+                    viewModel.importSpreadsheet(context.contentResolver, uri)
+                },
                 onSetBudget = viewModel::setBudget,
                 onDeleteBudget = viewModel::deleteBudget,
                 onAddRecurring = viewModel::addRecurringExpense,

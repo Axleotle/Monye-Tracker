@@ -52,3 +52,11 @@ data class OtherExpenseEntity(
     val amount: Double,
     val isPaid: Boolean = false
 )
+
+@Entity(tableName = "salary_history")
+data class SalaryHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val effectiveYearMonth: String,
+    val amount: Double,
+    val label: String = "Salary / Allowance"
+)

@@ -1,5 +1,7 @@
 package com.apuri.moneytracker.ui
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -7,8 +9,12 @@ import com.apuri.moneytracker.data.CategoryBudgetEntity
 import com.apuri.moneytracker.data.MoneyRepository
 import com.apuri.moneytracker.data.OtherExpenseEntity
 import com.apuri.moneytracker.data.RecurringExpenseEntity
+import com.apuri.moneytracker.data.SalaryHistoryEntity
+import com.apuri.moneytracker.data.SpreadsheetImporter
 import com.apuri.moneytracker.data.TransactionEntity
 import com.apuri.moneytracker.data.TransactionType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -67,12 +73,15 @@ data class MoneyUiState(
     val categorySpends: List<CategorySpend> = emptyList(),
     val overBudgetCategories: List<CategorySpend> = emptyList(),
     val recurringExpenses: List<RecurringExpenseEntity> = emptyList(),
+    val salaryHistory: List<SalaryHistoryEntity> = emptyList(),
+    val importStatus: String? = null,
     val monthlyTrends: List<MonthlyTrendItem> = emptyList()
 )
 
 class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
 
     private val selectedMonth = MutableStateFlow(YearMonth.now())
+    private val importStatus = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch {
@@ -86,7 +95,9 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         repository.budgets,
         repository.recurringExpenses,
         repository.incomeConfig,
-        repository.otherExpenses
+        repository.otherExpenses,
+        repository.salaryHistory,
+        importStatus
     ) { values ->
         val month = values[0] as YearMonth
         @Suppress("UNCHECKED_CAST")
@@ -98,10 +109,17 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         val incomeConfig = values[4] as com.apuri.moneytracker.data.MonthlyIncomeConfigEntity?
         @Suppress("UNCHECKED_CAST")
         val allOtherExpenses = values[5] as List<OtherExpenseEntity>
+        @Suppress("UNCHECKED_CAST")
+        val salaryHistory = values[6] as List<SalaryHistoryEntity>
+        val statusMsg = values[7] as String?
 
         val zone = ZoneId.systemDefault()
-        val fixedIncome = incomeConfig?.fixedMonthlyIncome ?: 0.0
-        val fixedLabel = incomeConfig?.label ?: "Salary / Allowance"
+        val monthKey = month.toString()
+        val effectiveSalary = salaryHistory
+            .filter { it.effectiveYearMonth <= monthKey }
+            .maxByOrNull { it.effectiveYearMonth }
+        val fixedIncome = effectiveSalary?.amount ?: incomeConfig?.fixedMonthlyIncome ?: 0.0
+        val fixedLabel = effectiveSalary?.label ?: incomeConfig?.label ?: "Salary / Allowance"
 
         val monthTx = transactions.filter { tx ->
             val txMonth = YearMonth.from(Instant.ofEpochMilli(tx.timestamp).atZone(zone))
@@ -123,7 +141,6 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         val secondHalfEarn = secondHalfTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
         val secondHalfSav = secondHalfEarn - secondHalfExp
 
-        val monthKey = month.toString()
         val monthOtherExpenses = allOtherExpenses.filter { it.yearMonth == monthKey }
         val paidOtherTotal = monthOtherExpenses.filter { it.isPaid }.sumOf { it.amount }
 
@@ -200,6 +217,8 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
             categorySpends = categorySpends,
             overBudgetCategories = overBudget,
             recurringExpenses = recurring,
+            salaryHistory = salaryHistory,
+            importStatus = statusMsg,
             monthlyTrends = trends
         )
     }.stateIn(
@@ -298,6 +317,34 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
     fun deleteOtherExpense(item: OtherExpenseEntity) {
         viewModelScope.launch {
             repository.deleteOtherExpense(item)
+        }
+    }
+
+    fun addSalaryChange(effectiveYearMonth: String, amount: Double, label: String) {
+        viewModelScope.launch {
+            repository.addSalaryChange(effectiveYearMonth, amount, label)
+        }
+    }
+
+    fun deleteSalaryChange(item: SalaryHistoryEntity) {
+        viewModelScope.launch {
+            repository.deleteSalaryChange(item)
+        }
+    }
+
+    fun importSpreadsheet(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            importStatus.value = "Importing..."
+            try {
+                val (txs, others) = withContext(Dispatchers.IO) {
+                    SpreadsheetImporter.importFromUri(contentResolver, uri)
+                }
+                txs.forEach { repository.addTransaction(it) }
+                others.forEach { repository.addOtherExpense(it) }
+                importStatus.value = "Imported ${txs.size} transactions and ${others.size} other expenses"
+            } catch (e: Exception) {
+                importStatus.value = "Import failed: ${e.message ?: "Invalid file"}"
+            }
         }
     }
 
