@@ -188,7 +188,7 @@ object SpreadsheetImporter {
             }
 
             // Parse Daily Log (col1 = Date, col2 = What for?, col3 = Expenses, col5 = Earnings)
-            val parsedDate = runCatching { LocalDate.parse(col1) }.getOrNull()
+            val parsedDate = parseFlexibleDate(col1)
             if (parsedDate != null) {
                 currentDate = parsedDate
                 currentOtherMonth = YearMonth.from(parsedDate).toString()
@@ -225,6 +225,16 @@ object SpreadsheetImporter {
         }
 
         return transactions to otherExpenses
+    }
+
+    private fun parseFlexibleDate(raw: String): LocalDate? {
+        if (raw.isBlank()) return null
+        runCatching { return LocalDate.parse(raw) }
+        val serial = raw.toDoubleOrNull()
+        if (serial != null && serial > 30000 && serial < 100000) {
+            return LocalDate.of(1899, 12, 30).plusDays(serial.toLong())
+        }
+        return null
     }
 
     private fun guessCategory(title: String): String {

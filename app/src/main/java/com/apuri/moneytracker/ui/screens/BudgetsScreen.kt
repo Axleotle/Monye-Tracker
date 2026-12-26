@@ -148,7 +148,7 @@ fun BudgetsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
                             text = "Current (${state.selectedMonth}): ${state.fixedIncomeLabel}",
                             style = MaterialTheme.typography.bodyMedium,
