@@ -43,3 +43,12 @@ data class MonthlyIncomeConfigEntity(
     val fixedMonthlyIncome: Double = 0.0,
     val label: String = "Salary / Allowance"
 )
+
+@Entity(tableName = "other_expenses")
+data class OtherExpenseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val yearMonth: String,
+    val title: String,
+    val amount: Double,
+    val isPaid: Boolean = false
+)

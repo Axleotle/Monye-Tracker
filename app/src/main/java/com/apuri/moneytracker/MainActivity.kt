@@ -110,6 +110,9 @@ private fun MoneyTrackerRoot(
                 state = state,
                 onPreviousMonth = viewModel::previousMonth,
                 onNextMonth = viewModel::nextMonth,
+                onToggleOtherExpense = viewModel::toggleOtherExpensePaid,
+                onAddOtherExpense = viewModel::addOtherExpense,
+                onDeleteOtherExpense = viewModel::deleteOtherExpense,
                 modifier = mod
             )
             NavTab.TRANSACTIONS -> TransactionsScreen(
@@ -136,8 +139,8 @@ private fun MoneyTrackerRoot(
     if (showAddSheet) {
         AddTransactionSheet(
             onDismiss = { showAddSheet = false },
-            onSave = { title, amount, type, category, note, receiptUri ->
-                viewModel.addTransaction(title, amount, type, category, note, receiptUri)
+            onSave = { title, amount, type, category, note, receiptUri, timestamp ->
+                viewModel.addTransaction(title, amount, type, category, note, receiptUri, timestamp)
                 showAddSheet = false
             }
         )

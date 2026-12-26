@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -21,6 +23,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -31,12 +34,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.apuri.moneytracker.data.TransactionType
 import com.apuri.moneytracker.ui.MoneyViewModel
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +55,8 @@ fun AddTransactionSheet(
         type: TransactionType,
         category: String,
         note: String,
-        receiptUri: String?
+        receiptUri: String?,
+        timestamp: Long
     ) -> Unit
 ) {
     var type by remember { mutableStateOf(TransactionType.EXPENSE) }
@@ -56,6 +64,7 @@ fun AddTransactionSheet(
     var amountText by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(MoneyViewModel.DEFAULT_CATEGORIES.first()) }
     var note by remember { mutableStateOf("") }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var receiptUri by remember { mutableStateOf<Uri?>(null) }
     var expanded by remember { mutableStateOf(false) }
 
@@ -88,14 +97,32 @@ fun AddTransactionSheet(
                 FilterChip(
                     selected = type == TransactionType.INCOME,
                     onClick = { type = TransactionType.INCOME },
-                    label = { Text("Extra Income") }
+                    label = { Text("Earnings") }
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { selectedDate = selectedDate.minusDays(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
+                }
+                Text(
+                    text = selectedDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd (EEE)")),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                IconButton(onClick = { selectedDate = selectedDate.plusDays(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
+                }
             }
 
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(if (type == TransactionType.EXPENSE) "What did you buy?" else "Income source") },
+                label = { Text(if (type == TransactionType.EXPENSE) "What for?" else "Earnings source") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -171,13 +198,18 @@ fun AddTransactionSheet(
                 onClick = {
                     val amt = amountText.toDoubleOrNull() ?: return@Button
                     if (title.isNotBlank() && amt > 0) {
+                        val ts = selectedDate.atTime(12, 0)
+                            .atZone(ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
                         onSave(
                             title.trim(),
                             amt,
                             type,
-                            if (type == TransactionType.INCOME) "Income" else category,
+                            if (type == TransactionType.INCOME) "Earnings" else category,
                             note.trim(),
-                            receiptUri?.toString()
+                            receiptUri?.toString(),
+                            ts
                         )
                     }
                 },

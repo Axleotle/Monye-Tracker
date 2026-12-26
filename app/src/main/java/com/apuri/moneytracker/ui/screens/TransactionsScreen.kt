@@ -16,17 +16,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
@@ -36,14 +32,12 @@ import com.apuri.moneytracker.data.TransactionEntity
 import com.apuri.moneytracker.data.TransactionType
 import com.apuri.moneytracker.ui.MoneyUiState
 import com.apuri.moneytracker.ui.formatCurrency
-import com.apuri.moneytracker.ui.formatDate
 import com.apuri.moneytracker.ui.formatMonth
 import com.apuri.moneytracker.ui.theme.ExpenseRed
 import com.apuri.moneytracker.ui.theme.ExpenseRedDark
 import com.apuri.moneytracker.ui.theme.ProfitGreen
 import com.apuri.moneytracker.ui.theme.ProfitGreenDark
-
-private enum class TxFilter { ALL, EXPENSE, INCOME }
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun TransactionsScreen(
@@ -51,113 +45,135 @@ fun TransactionsScreen(
     onDeleteTransaction: (TransactionEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var filter by remember { mutableStateOf(TxFilter.ALL) }
     val isDark = isSystemInDarkTheme()
     val profitColor = if (isDark) ProfitGreenDark else ProfitGreen
     val expenseColor = if (isDark) ExpenseRedDark else ExpenseRed
-
-    val filtered = remember(state.monthTransactions, filter) {
-        when (filter) {
-            TxFilter.ALL -> state.monthTransactions
-            TxFilter.EXPENSE -> state.monthTransactions.filter { it.type == TransactionType.EXPENSE }
-            TxFilter.INCOME -> state.monthTransactions.filter { it.type == TransactionType.INCOME }
-        }
-    }
+    val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd (EEE)")
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text(
-                text = "Transactions · ${formatMonth(state.selectedMonth)}",
+                text = "Daily Log · ${formatMonth(state.selectedMonth)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = filter == TxFilter.ALL,
-                    onClick = { filter = TxFilter.ALL },
-                    label = { Text("All") }
-                )
-                FilterChip(
-                    selected = filter == TxFilter.EXPENSE,
-                    onClick = { filter = TxFilter.EXPENSE },
-                    label = { Text("Expenses") }
-                )
-                FilterChip(
-                    selected = filter == TxFilter.INCOME,
-                    onClick = { filter = TxFilter.INCOME },
-                    label = { Text("Extra Income") }
-                )
-            }
         }
 
-        if (filtered.isEmpty()) {
+        if (state.dailyGroups.isEmpty()) {
             item {
                 Text(
-                    text = "No matching transactions this month.",
+                    text = "No transactions logged this month.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
         } else {
-            items(filtered, key = { it.id }) { tx ->
+            items(state.dailyGroups, key = { it.date.toString() }) { group ->
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = tx.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                if (tx.receiptUri != null) {
-                                    Icon(
-                                        Icons.Default.ReceiptLong,
-                                        contentDescription = "Receipt attached",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = group.date.format(dateFormatter),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                if (group.dailyExpenseTotal > 0) {
+                                    Text(
+                                        text = "Total: ${formatCurrency(group.dailyExpenseTotal)}",
+                                        style = MaterialTheme.typography.labelLarge.merge(
+                                            TextStyle(fontFeatureSettings = "tnum")
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = expenseColor
+                                    )
+                                }
+                                if (group.dailyEarningsTotal > 0) {
+                                    Text(
+                                        text = "+${formatCurrency(group.dailyEarningsTotal)}",
+                                        style = MaterialTheme.typography.labelMedium.merge(
+                                            TextStyle(fontFeatureSettings = "tnum")
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = profitColor
                                     )
                                 }
                             }
-                            Text(
-                                text = "${tx.category} · ${formatDate(tx.timestamp)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val prefix = if (tx.type == TransactionType.INCOME) "+" else "-"
-                            val color = if (tx.type == TransactionType.INCOME) profitColor else expenseColor
-                            Text(
-                                text = "$prefix${formatCurrency(tx.amount)}",
-                                style = MaterialTheme.typography.bodyLarge.merge(
-                                    TextStyle(fontFeatureSettings = "tnum")
-                                ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = color
-                            )
-                            IconButton(onClick = { onDeleteTransaction(tx) }) {
-                                Icon(
-                                    Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        group.items.forEach { tx ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = tx.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (tx.receiptUri != null) {
+                                            Icon(
+                                                Icons.Default.ReceiptLong,
+                                                contentDescription = "Receipt attached",
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = tx.category,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val prefix = if (tx.type == TransactionType.INCOME) "+" else ""
+                                    val color = if (tx.type == TransactionType.INCOME) profitColor else MaterialTheme.colorScheme.onSurface
+                                    Text(
+                                        text = "$prefix${formatCurrency(tx.amount)}",
+                                        style = MaterialTheme.typography.bodyMedium.merge(
+                                            TextStyle(fontFeatureSettings = "tnum")
+                                        ),
+                                        fontWeight = FontWeight.Medium,
+                                        color = color
+                                    )
+                                    IconButton(
+                                        onClick = { onDeleteTransaction(tx) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.DeleteOutline,
+                                            contentDescription = "Delete",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

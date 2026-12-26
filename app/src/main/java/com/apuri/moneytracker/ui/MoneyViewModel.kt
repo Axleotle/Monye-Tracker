@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.apuri.moneytracker.data.CategoryBudgetEntity
 import com.apuri.moneytracker.data.MoneyRepository
+import com.apuri.moneytracker.data.OtherExpenseEntity
 import com.apuri.moneytracker.data.RecurringExpenseEntity
 import com.apuri.moneytracker.data.TransactionEntity
 import com.apuri.moneytracker.data.TransactionType
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -26,6 +28,13 @@ data class CategorySpend(
     val isOverBudget: Boolean
         get() = budgetLimit != null && budgetLimit > 0 && spent > budgetLimit
 }
+
+data class DailyGroup(
+    val date: LocalDate,
+    val items: List<TransactionEntity>,
+    val dailyExpenseTotal: Double,
+    val dailyEarningsTotal: Double
+)
 
 data class MonthlyTrendItem(
     val yearMonth: YearMonth,
@@ -43,9 +52,18 @@ data class MoneyUiState(
     val extraIncome: Double = 0.0,
     val totalIncome: Double = 0.0,
     val totalExpenses: Double = 0.0,
+    val firstHalfExpenses: Double = 0.0,
+    val firstHalfEarnings: Double = 0.0,
+    val firstHalfSavings: Double = 0.0,
+    val secondHalfExpenses: Double = 0.0,
+    val secondHalfEarnings: Double = 0.0,
+    val secondHalfSavings: Double = 0.0,
+    val otherExpenses: List<OtherExpenseEntity> = emptyList(),
+    val paidOtherExpensesTotal: Double = 0.0,
     val netProfit: Double = 0.0,
     val profitPercent: Double = 0.0,
     val monthTransactions: List<TransactionEntity> = emptyList(),
+    val dailyGroups: List<DailyGroup> = emptyList(),
     val categorySpends: List<CategorySpend> = emptyList(),
     val overBudgetCategories: List<CategorySpend> = emptyList(),
     val recurringExpenses: List<RecurringExpenseEntity> = emptyList(),
@@ -67,8 +85,20 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         repository.transactions,
         repository.budgets,
         repository.recurringExpenses,
-        repository.incomeConfig
-    ) { month, transactions, budgets, recurring, incomeConfig ->
+        repository.incomeConfig,
+        repository.otherExpenses
+    ) { values ->
+        val month = values[0] as YearMonth
+        @Suppress("UNCHECKED_CAST")
+        val transactions = values[1] as List<TransactionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val budgets = values[2] as List<CategoryBudgetEntity>
+        @Suppress("UNCHECKED_CAST")
+        val recurring = values[3] as List<RecurringExpenseEntity>
+        val incomeConfig = values[4] as com.apuri.moneytracker.data.MonthlyIncomeConfigEntity?
+        @Suppress("UNCHECKED_CAST")
+        val allOtherExpenses = values[5] as List<OtherExpenseEntity>
+
         val zone = ZoneId.systemDefault()
         val fixedIncome = incomeConfig?.fixedMonthlyIncome ?: 0.0
         val fixedLabel = incomeConfig?.label ?: "Salary / Allowance"
@@ -78,11 +108,43 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
             txMonth == month
         }
 
+        val firstHalfTx = monthTx.filter {
+            Instant.ofEpochMilli(it.timestamp).atZone(zone).dayOfMonth <= 15
+        }
+        val secondHalfTx = monthTx.filter {
+            Instant.ofEpochMilli(it.timestamp).atZone(zone).dayOfMonth > 15
+        }
+
+        val firstHalfExp = firstHalfTx.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        val firstHalfEarn = firstHalfTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val firstHalfSav = firstHalfEarn - firstHalfExp
+
+        val secondHalfExp = secondHalfTx.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        val secondHalfEarn = secondHalfTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val secondHalfSav = secondHalfEarn - secondHalfExp
+
+        val monthKey = month.toString()
+        val monthOtherExpenses = allOtherExpenses.filter { it.yearMonth == monthKey }
+        val paidOtherTotal = monthOtherExpenses.filter { it.isPaid }.sumOf { it.amount }
+
         val extraIncome = monthTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
         val totalIncome = fixedIncome + extraIncome
         val totalExpenses = monthTx.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-        val netProfit = totalIncome - totalExpenses
+        val netProfit = totalIncome - totalExpenses - paidOtherTotal
         val profitPercent = if (totalIncome > 0.0) (netProfit / totalIncome) * 100.0 else 0.0
+
+        val dailyGroups = monthTx
+            .groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (date, list) ->
+                DailyGroup(
+                    date = date,
+                    items = list,
+                    dailyExpenseTotal = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
+                    dailyEarningsTotal = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+                )
+            }
 
         val budgetMap = budgets.associateBy { it.category }
         val spentByCategory = monthTx
@@ -108,10 +170,11 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
             }
             val ymExtra = ymTx.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
             val ymExp = ymTx.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            val ymPaidOther = allOtherExpenses.filter { it.yearMonth == ym.toString() && it.isPaid }.sumOf { it.amount }
             MonthlyTrendItem(
                 yearMonth = ym,
                 totalIncome = fixedIncome + ymExtra,
-                totalExpenses = ymExp
+                totalExpenses = ymExp + ymPaidOther
             )
         }.reversed()
 
@@ -122,9 +185,18 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
             extraIncome = extraIncome,
             totalIncome = totalIncome,
             totalExpenses = totalExpenses,
+            firstHalfExpenses = firstHalfExp,
+            firstHalfEarnings = firstHalfEarn,
+            firstHalfSavings = firstHalfSav,
+            secondHalfExpenses = secondHalfExp,
+            secondHalfEarnings = secondHalfEarn,
+            secondHalfSavings = secondHalfSav,
+            otherExpenses = monthOtherExpenses,
+            paidOtherExpensesTotal = paidOtherTotal,
             netProfit = netProfit,
             profitPercent = profitPercent,
             monthTransactions = monthTx,
+            dailyGroups = dailyGroups,
             categorySpends = categorySpends,
             overBudgetCategories = overBudget,
             recurringExpenses = recurring,
@@ -150,7 +222,8 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         type: TransactionType,
         category: String,
         note: String,
-        receiptUri: String?
+        receiptUri: String?,
+        timestamp: Long = System.currentTimeMillis()
     ) {
         viewModelScope.launch {
             repository.addTransaction(
@@ -159,6 +232,7 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
                     amount = amount,
                     type = type,
                     category = category,
+                    timestamp = timestamp,
                     note = note,
                     receiptUri = receiptUri
                 )
@@ -202,11 +276,36 @@ class MoneyViewModel(private val repository: MoneyRepository) : ViewModel() {
         viewModelScope.launch { repository.deleteRecurringExpense(item) }
     }
 
+    fun addOtherExpense(title: String, amount: Double) {
+        viewModelScope.launch {
+            repository.addOtherExpense(
+                OtherExpenseEntity(
+                    yearMonth = selectedMonth.value.toString(),
+                    title = title,
+                    amount = amount,
+                    isPaid = false
+                )
+            )
+        }
+    }
+
+    fun toggleOtherExpensePaid(item: OtherExpenseEntity) {
+        viewModelScope.launch {
+            repository.updateOtherExpense(item.copy(isPaid = !item.isPaid))
+        }
+    }
+
+    fun deleteOtherExpense(item: OtherExpenseEntity) {
+        viewModelScope.launch {
+            repository.deleteOtherExpense(item)
+        }
+    }
+
     companion object {
         val DEFAULT_CATEGORIES = listOf(
             "Food",
+            "Fare",
             "Bills",
-            "Transport",
             "Shopping",
             "Entertainment",
             "Health",

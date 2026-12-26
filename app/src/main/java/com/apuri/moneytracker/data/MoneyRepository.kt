@@ -10,6 +10,7 @@ class MoneyRepository(private val dao: MoneyDao) {
     val budgets: Flow<List<CategoryBudgetEntity>> = dao.observeBudgets()
     val recurringExpenses: Flow<List<RecurringExpenseEntity>> = dao.observeRecurringExpenses()
     val incomeConfig: Flow<MonthlyIncomeConfigEntity?> = dao.observeIncomeConfig()
+    val otherExpenses: Flow<List<OtherExpenseEntity>> = dao.observeOtherExpenses()
 
     suspend fun addTransaction(transaction: TransactionEntity) {
         dao.insertTransaction(transaction)
@@ -37,6 +38,18 @@ class MoneyRepository(private val dao: MoneyDao) {
 
     suspend fun setFixedMonthlyIncome(amount: Double, label: String) {
         dao.upsertIncomeConfig(MonthlyIncomeConfigEntity(id = 1, fixedMonthlyIncome = amount, label = label))
+    }
+
+    suspend fun addOtherExpense(item: OtherExpenseEntity) {
+        dao.insertOtherExpense(item)
+    }
+
+    suspend fun updateOtherExpense(item: OtherExpenseEntity) {
+        dao.updateOtherExpense(item)
+    }
+
+    suspend fun deleteOtherExpense(item: OtherExpenseEntity) {
+        dao.deleteOtherExpense(item)
     }
 
     suspend fun applyDueRecurringExpenses(now: LocalDate = LocalDate.now()) {

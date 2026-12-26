@@ -48,4 +48,16 @@ interface MoneyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIncomeConfig(config: MonthlyIncomeConfigEntity)
+
+    @Query("SELECT * FROM other_expenses ORDER BY id ASC")
+    fun observeOtherExpenses(): Flow<List<OtherExpenseEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOtherExpense(item: OtherExpenseEntity): Long
+
+    @Update
+    suspend fun updateOtherExpense(item: OtherExpenseEntity)
+
+    @Delete
+    suspend fun deleteOtherExpense(item: OtherExpenseEntity)
 }

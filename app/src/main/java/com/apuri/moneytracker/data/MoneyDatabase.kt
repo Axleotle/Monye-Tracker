@@ -20,9 +20,10 @@ class Converters {
         TransactionEntity::class,
         CategoryBudgetEntity::class,
         RecurringExpenseEntity::class,
-        MonthlyIncomeConfigEntity::class
+        MonthlyIncomeConfigEntity::class,
+        OtherExpenseEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -39,7 +40,10 @@ abstract class MoneyDatabase : RoomDatabase() {
                     context.applicationContext,
                     MoneyDatabase::class.java,
                     "money_tracker.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
